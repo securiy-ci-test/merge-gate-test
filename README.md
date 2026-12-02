@@ -1,0 +1,2 @@
+# merge-gate-test
+Public test repo for staging merge-gate checks (branch protection / rulesets)
