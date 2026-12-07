@@ -3,3 +3,4 @@ import os
 
 def synthetic_job(arg):
     return os.popen("echo " + arg).read()
+# re-scan marker (O2-2)
