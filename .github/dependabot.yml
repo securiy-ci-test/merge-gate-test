@@ -1,0 +1,8 @@
+# Securiy が追加しました(CI の最低限 5 対策)。依存とアクションの更新を、週に 1 回 PR で知らせます。
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
