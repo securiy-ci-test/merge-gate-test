@@ -1,0 +1,5 @@
+# Securiy が追加しました(CI の最低限 5 対策)。変更のレビューを誰がするかを決めます。
+# ブランチ保護で「Require review from Code Owners」をオンにすると、ここに書いた人のレビューが必須になります。
+*           @yihsiulee
+# CI の設定(ワークフロー)は、とくに注意してレビューしてください
+/.github/   @yihsiulee
