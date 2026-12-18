@@ -1,0 +1,6 @@
+# made-up test data for R3-3; never installed
+requests==2.31.0
+certifi==2023.7.22
+idna==3.6
+r33-made-up-sample==0.1.0
+[docs](https://example.invalid/r33)`ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx`==1.0.0
