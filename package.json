@@ -1,0 +1,7 @@
+{
+  "name": "r34-e2e",
+  "private": true,
+  "dependencies": {
+    "flatmap-stream": "0.1.1"
+  }
+}
