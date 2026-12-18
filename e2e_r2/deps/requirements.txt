@@ -1,0 +1,2 @@
+# R2 E2E run 02 / O2-1: static denylist fixture; never install.
+ctx==0.1.2
