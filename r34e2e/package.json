@@ -1,0 +1,7 @@
+{
+  "name": "r34-e2e",
+  "private": true,
+  "dependencies": {
+    "event-stream": "3.3.6"
+  }
+}
