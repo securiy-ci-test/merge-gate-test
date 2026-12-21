@@ -3,6 +3,13 @@ on:
   push:
     branches: [ops4b-launch]
   workflow_dispatch:
+    inputs:
+      probe:
+        description: "R3-1-F acceptance probe (test only)"
+        required: false
+        default: "none"
+        type: choice
+        options: [none, refusals, conflict, failed, overlap, expired, down]
 
 # Securiy: report deployments from GitHub Actions using OIDC (no API key or secret).
 # Allowed events: push (registered branch), workflow_dispatch, schedule.
@@ -10,6 +17,7 @@ on:
 # If reporting fails, this sample emits ::warning:: and exits 0 so your deploy job is never blocked.
 jobs:
   deploy:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.probe == 'none' || inputs.probe == 'down' }}
     runs-on: ubuntu-latest
     environment: "test"
     permissions:
@@ -22,7 +30,7 @@ jobs:
         shell: bash
         env:
           REPORT_PHASE: "started"
-          REPORT_BASE: "https://app.staging-securiy.dev"
+          REPORT_BASE: ${{ inputs.probe == 'down' && 'https://127.0.0.1:9' || 'https://app.staging-securiy.dev' }}
           REPORT_PATH: "/v1/deploy-ops/deploy-reports/weubseiVngwJTSXPC6zZDA46XM3XxX1z"
           SECURIY_REPORT_TIMEOUT: "90"
           SECURIY_REPORT_RETRY_SLEEP: "5"
@@ -126,7 +134,7 @@ jobs:
         shell: bash
         env:
           JOB_STATUS: ${{ job.status }}
-          REPORT_BASE: "https://app.staging-securiy.dev"
+          REPORT_BASE: ${{ inputs.probe == 'down' && 'https://127.0.0.1:9' || 'https://app.staging-securiy.dev' }}
           REPORT_PATH: "/v1/deploy-ops/deploy-reports/weubseiVngwJTSXPC6zZDA46XM3XxX1z"
           SECURIY_REPORT_TIMEOUT: "90"
           SECURIY_REPORT_RETRY_SLEEP: "5"
@@ -222,3 +230,20 @@ jobs:
           done
           echo "::warning::Securiy deploy report (${phase}) did not succeed (HTTP ${code:-000})"
           exit 0
+
+  probe:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.probe != 'none' && inputs.probe != 'down' }}
+    runs-on: ubuntu-latest
+    environment: "test"
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 2
+      - name: Probe
+        shell: bash
+        env:
+          OVERLAP_SLEEP: "90"
+        run: bash .github/securiy-probe.sh "${{ inputs.probe }}"
