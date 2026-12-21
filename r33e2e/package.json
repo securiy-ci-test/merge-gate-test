@@ -1,0 +1,11 @@
+{
+  "name": "r33e2e",
+  "version": "0.0.1",
+  "private": true,
+  "description": "made-up test data for R3-3; never installed",
+  "dependencies": {
+    "left-pad": "1.3.0",
+    "is-number": "7.0.0",
+    "event-stream": "3.3.6"
+  }
+}
