@@ -1,0 +1,2 @@
+# C3-1 / OPS-2: static denylist fixture; never install.
+ctx==0.1.2
