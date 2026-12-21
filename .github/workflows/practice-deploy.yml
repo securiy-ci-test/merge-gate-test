@@ -1,0 +1,262 @@
+name: practice-deploy
+# Made-up test workflow (Securiy staging acceptance, fix verdict chain).
+# Runs on the deploy branch practice-live (not the default branch). Deploys practice/ to GitHub Pages (https://securiy-ci-test.github.io/merge-gate-test/practice.html)
+# and reports the deployed commit to Securiy staging with GitHub OIDC (no secret).
+# The report jobs run only when the repository variable SECURIY_PRACTICE_BINDING (the registration id) is set.
+on:
+  push:
+    branches: [practice-live]
+    paths:
+      - "practice/**"
+      - ".github/workflows/practice-deploy.yml"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: practice-deploy
+  cancel-in-progress: false
+
+jobs:
+  report-started:
+    if: ${{ vars.SECURIY_PRACTICE_BINDING != '' }}
+    runs-on: ubuntu-latest
+    environment: "practice"
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Report deploy started to Securiy
+        shell: bash
+        env:
+          REPORT_PHASE: "started"
+          REPORT_BASE: "https://app.staging-securiy.dev"
+          REPORT_PATH: "/v1/deploy-ops/deploy-reports/${{ vars.SECURIY_PRACTICE_BINDING }}"
+          SECURIY_REPORT_TIMEOUT: "90"
+          SECURIY_REPORT_RETRY_SLEEP: "5"
+        run: |
+          set -u
+          phase="${REPORT_PHASE:-}"
+          if [ -z "$phase" ]; then
+            if [ "${JOB_STATUS:-}" = "success" ]; then
+              phase="succeeded"
+            else
+              phase="failed"
+            fi
+          fi
+          for cmd in curl jq openssl; do
+            if ! command -v "$cmd" >/dev/null 2>&1; then
+              echo "::warning::Securiy deploy report (${phase}) skipped (missing ${cmd})"
+              exit 0
+            fi
+          done
+          if [ -z "${GITHUB_SHA:-}" ]; then
+            echo "::warning::Securiy deploy report (${phase}) skipped (missing GITHUB_SHA)"
+            exit 0
+          fi
+          if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] || [ -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]; then
+            echo "::warning::Securiy deploy report (${phase}) skipped (missing GitHub OIDC environment)"
+            exit 0
+          fi
+          timeout="${SECURIY_REPORT_TIMEOUT:-90}"
+          case "$timeout" in ''|*[!0-9]*) timeout=90 ;; esac
+          retry_sleep="${SECURIY_REPORT_RETRY_SLEEP:-5}"
+          case "$retry_sleep" in ''|*[!0-9]*) retry_sleep=5 ;; esac
+          (( retry_sleep < 1 )) && retry_sleep=1
+          body=$(jq -c -n --arg phase "$phase" --arg sha "$GITHUB_SHA" '{phase:$phase,deployed_sha:$sha}' 2>/dev/null) || {
+            echo "::warning::Securiy deploy report (${phase}) skipped (could not build payload)"
+            exit 0
+          }
+          hash=$(printf 'POST\n%s\n%s' "$REPORT_PATH" "$body" | openssl dgst -sha256 2>/dev/null) || hash=""
+          hash="${hash##* }"
+          if [ -z "$hash" ]; then
+            echo "::warning::Securiy deploy report (${phase}) skipped (could not compute audience)"
+            exit 0
+          fi
+          aud="${REPORT_BASE}/deploy-report/v1/${hash}"
+          aud_enc=$(jq -rn --arg a "$aud" '$a|@uri' 2>/dev/null) || aud_enc=""
+          if [ -z "$aud_enc" ]; then
+            echo "::warning::Securiy deploy report (${phase}) skipped (could not encode audience)"
+            exit 0
+          fi
+          sep='?'
+          case "$ACTIONS_ID_TOKEN_REQUEST_URL" in *\?*) sep='&' ;; esac
+          oidc_url="${ACTIONS_ID_TOKEN_REQUEST_URL}${sep}audience=${aud_enc}"
+          deadline=$((SECONDS + timeout))
+          code="000"
+          while :; do
+            oidc_out=$(curl -sS --max-time 10 -w $'\n%{http_code}' \
+              -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              -H "Accept: application/json; api-version=2.0" \
+              "$oidc_url" 2>/dev/null) || oidc_out=""
+            oidc_code="${oidc_out##*$'\n'}"
+            oidc_body="${oidc_out%$'\n'*}"
+            token=""
+            if [ "$oidc_code" = "200" ]; then
+              token=$(printf '%s' "$oidc_body" | jq -r '.value // empty' 2>/dev/null) || token=""
+            fi
+            oidc_out=""
+            oidc_body=""
+            if [ -n "$token" ]; then
+              code=$(printf '%s' "$body" | curl -sS --max-time 15 -o /dev/null -w '%{http_code}' \
+                -X POST \
+                -H "Authorization: Bearer $token" \
+                -H "Content-Type: application/json" \
+                --data-binary @- \
+                "${REPORT_BASE}${REPORT_PATH}" 2>/dev/null) || code="000"
+              token=""
+              if [ "$code" = "200" ] || [ "$code" = "201" ]; then
+                exit 0
+              fi
+              if [ "$code" = "409" ]; then
+                break
+              fi
+            else
+              code="000"
+            fi
+            if (( SECONDS >= deadline )); then
+              break
+            fi
+            rem=$((deadline - SECONDS))
+            wait_s=$retry_sleep
+            (( wait_s > rem )) && wait_s=$rem
+            if (( wait_s > 0 )); then
+              sleep "$wait_s"
+            fi
+          done
+          echo "::warning::Securiy deploy report (${phase}) did not succeed (HTTP ${code:-000})"
+          exit 0
+
+  deploy:
+    needs: report-started
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    environment: github-pages
+    permissions:
+      pages: write
+      id-token: write
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Configure Pages
+        uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
+      - name: Upload practice page
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+        with:
+          path: practice
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+
+  report-result:
+    needs: deploy
+    if: ${{ always() && vars.SECURIY_PRACTICE_BINDING != '' }}
+    runs-on: ubuntu-latest
+    environment: "practice"
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Report deploy result to Securiy
+        shell: bash
+        env:
+          JOB_STATUS: ${{ needs.deploy.result }}
+          REPORT_BASE: "https://app.staging-securiy.dev"
+          REPORT_PATH: "/v1/deploy-ops/deploy-reports/${{ vars.SECURIY_PRACTICE_BINDING }}"
+          SECURIY_REPORT_TIMEOUT: "90"
+          SECURIY_REPORT_RETRY_SLEEP: "5"
+        run: |
+          set -u
+          phase="${REPORT_PHASE:-}"
+          if [ -z "$phase" ]; then
+            if [ "${JOB_STATUS:-}" = "success" ]; then
+              phase="succeeded"
+            else
+              phase="failed"
+            fi
+          fi
+          for cmd in curl jq openssl; do
+            if ! command -v "$cmd" >/dev/null 2>&1; then
+              echo "::warning::Securiy deploy report (${phase}) skipped (missing ${cmd})"
+              exit 0
+            fi
+          done
+          if [ -z "${GITHUB_SHA:-}" ]; then
+            echo "::warning::Securiy deploy report (${phase}) skipped (missing GITHUB_SHA)"
+            exit 0
+          fi
+          if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] || [ -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]; then
+            echo "::warning::Securiy deploy report (${phase}) skipped (missing GitHub OIDC environment)"
+            exit 0
+          fi
+          timeout="${SECURIY_REPORT_TIMEOUT:-90}"
+          case "$timeout" in ''|*[!0-9]*) timeout=90 ;; esac
+          retry_sleep="${SECURIY_REPORT_RETRY_SLEEP:-5}"
+          case "$retry_sleep" in ''|*[!0-9]*) retry_sleep=5 ;; esac
+          (( retry_sleep < 1 )) && retry_sleep=1
+          body=$(jq -c -n --arg phase "$phase" --arg sha "$GITHUB_SHA" '{phase:$phase,deployed_sha:$sha}' 2>/dev/null) || {
+            echo "::warning::Securiy deploy report (${phase}) skipped (could not build payload)"
+            exit 0
+          }
+          hash=$(printf 'POST\n%s\n%s' "$REPORT_PATH" "$body" | openssl dgst -sha256 2>/dev/null) || hash=""
+          hash="${hash##* }"
+          if [ -z "$hash" ]; then
+            echo "::warning::Securiy deploy report (${phase}) skipped (could not compute audience)"
+            exit 0
+          fi
+          aud="${REPORT_BASE}/deploy-report/v1/${hash}"
+          aud_enc=$(jq -rn --arg a "$aud" '$a|@uri' 2>/dev/null) || aud_enc=""
+          if [ -z "$aud_enc" ]; then
+            echo "::warning::Securiy deploy report (${phase}) skipped (could not encode audience)"
+            exit 0
+          fi
+          sep='?'
+          case "$ACTIONS_ID_TOKEN_REQUEST_URL" in *\?*) sep='&' ;; esac
+          oidc_url="${ACTIONS_ID_TOKEN_REQUEST_URL}${sep}audience=${aud_enc}"
+          deadline=$((SECONDS + timeout))
+          code="000"
+          while :; do
+            oidc_out=$(curl -sS --max-time 10 -w $'\n%{http_code}' \
+              -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              -H "Accept: application/json; api-version=2.0" \
+              "$oidc_url" 2>/dev/null) || oidc_out=""
+            oidc_code="${oidc_out##*$'\n'}"
+            oidc_body="${oidc_out%$'\n'*}"
+            token=""
+            if [ "$oidc_code" = "200" ]; then
+              token=$(printf '%s' "$oidc_body" | jq -r '.value // empty' 2>/dev/null) || token=""
+            fi
+            oidc_out=""
+            oidc_body=""
+            if [ -n "$token" ]; then
+              code=$(printf '%s' "$body" | curl -sS --max-time 15 -o /dev/null -w '%{http_code}' \
+                -X POST \
+                -H "Authorization: Bearer $token" \
+                -H "Content-Type: application/json" \
+                --data-binary @- \
+                "${REPORT_BASE}${REPORT_PATH}" 2>/dev/null) || code="000"
+              token=""
+              if [ "$code" = "200" ] || [ "$code" = "201" ]; then
+                exit 0
+              fi
+              if [ "$code" = "409" ]; then
+                break
+              fi
+            else
+              code="000"
+            fi
+            if (( SECONDS >= deadline )); then
+              break
+            fi
+            rem=$((deadline - SECONDS))
+            wait_s=$retry_sleep
+            (( wait_s > rem )) && wait_s=$rem
+            if (( wait_s > 0 )); then
+              sleep "$wait_s"
+            fi
+          done
+          echo "::warning::Securiy deploy report (${phase}) did not succeed (HTTP ${code:-000})"
+          exit 0
