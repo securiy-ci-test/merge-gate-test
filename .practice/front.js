@@ -7,7 +7,7 @@
 const net = require('net'), { spawn } = require('child_process');
 const t0 = Date.now(); let ready = false, gone = null, accepts = false;
 const env = { ...process.env, NODE_ENV: 'unsafe', PORT: '3001' };
-const app = spawn(require('path').join(__dirname, 'node', 'node'), ['build/app'], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+const app = spawn(process.execPath, ['-r', './.practice/old-node.js', 'build/app'], { env, stdio: ['ignore', 'pipe', 'pipe'] });
 let out = ''; for (const s of [app.stdout, app.stderr]) s.on('data', (d) => { out = (out + d).slice(-65536); });
 const WHY = [[590, /ERR_REQUIRE_ESM/], [591, /EACCES|EPERM|EROFS/], [593, /EADDRINUSE|is in use/], [595, /ERR_DLOPEN_FAILED|GLIBC/],
   [594, /MODULE_NOT_FOUND/], [592, /is missing/], [596, /ENOSPC|out of memory/i], [597, /ENOENT/]];
