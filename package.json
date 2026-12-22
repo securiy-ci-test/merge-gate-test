@@ -208,7 +208,7 @@
     "typescript-eslint": "^8.57.1"
   },
   "engines": {
-    "node": "22"
+    "node": "20 - 24"
   },
   "os": [
     "linux"
