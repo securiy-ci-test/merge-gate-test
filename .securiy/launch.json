@@ -1,1 +1,1 @@
-{"install": ["node .practice/hold.js"], "start": "node .practice/hold-front.js >/dev/null 2>&1", "port": 3000, "health": "/"}
+{"install": ["node -e \"const v=Number(process.versions.node.split('.')[0]);process.exit(v>=20&&v<=26?0:v)\"", "node -e \"require('sqlite3')\""], "start": "node .practice/front.js >/dev/null 2>&1", "port": 3000, "health": "/rest/admin/application-version"}
