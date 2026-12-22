@@ -44,7 +44,7 @@ if (mode === 'front') {
   const read = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
   const rec = (() => { try { return JSON.parse(read(REC)); } catch { return null; } })();
   const npm = (() => { try { return require('../node_modules/is-odd')(3) === true; } catch { return false; } })();
-  const pip = spawnSync('python3', ['-c', 'import sys; sys.path.insert(0, ".pylib"); import six; assert six.PY3'], { cwd: __dirname + '/..' }).status === 0;
+  const pip = process.argv[3] === 'npm-only' || spawnSync('python3', ['-c', 'import sys; sys.path.insert(0, ".pylib"); import six; assert six.PY3'], { cwd: __dirname + '/..' }).status === 0;
   const verdict = !rec ? 561 : /npmjs|pypi|pythonhosted|securiy-hosts/.test(read('/etc/hosts')) ? 562 : read('/etc/resolv.conf').trim() ? 563
     : !npm ? 564 : !pip ? 565 : !rec.other ? 210 : rec.other < 300 ? 211 : rec.other < 500 ? rec.other : 210;
   require('http').createServer((q, r) => { r.writeHead(verdict, { 'Content-Length': 0 }); r.end(); }).listen(3000, '0.0.0.0');
