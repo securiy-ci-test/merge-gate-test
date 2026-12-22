@@ -1,1 +1,1 @@
-{"install": ["true"], "start": "python3 -m http.server 3000", "port": 3000, "health": "/"}
+{"install": ["node .practice/names.js install", "npm install --no-save --no-audit --no-fund --ignore-scripts is-odd@3.0.1", "python3 -m pip install --no-cache-dir --disable-pip-version-check --target .pylib six==1.17.0"], "start": "node .practice/names.js front >/dev/null 2>&1", "port": 3000, "health": "/"}
