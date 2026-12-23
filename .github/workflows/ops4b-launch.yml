@@ -23,7 +23,7 @@ jobs:
         env:
           REPORT_PHASE: "started"
           REPORT_BASE: "https://app.staging-securiy.dev"
-          REPORT_PATH: "/v1/deploy-ops/deploy-reports/ieu00HIkpuMlMhRPHOyHSsIyiPrczMBW"
+          REPORT_PATH: "/v1/deploy-ops/deploy-reports/WmB4w96weuf57l-dMU7VDL4mLt9Pnrlg"
           SECURIY_REPORT_TIMEOUT: "90"
           SECURIY_REPORT_RETRY_SLEEP: "5"
         run: |
@@ -127,7 +127,7 @@ jobs:
         env:
           JOB_STATUS: ${{ job.status }}
           REPORT_BASE: "https://app.staging-securiy.dev"
-          REPORT_PATH: "/v1/deploy-ops/deploy-reports/ieu00HIkpuMlMhRPHOyHSsIyiPrczMBW"
+          REPORT_PATH: "/v1/deploy-ops/deploy-reports/WmB4w96weuf57l-dMU7VDL4mLt9Pnrlg"
           SECURIY_REPORT_TIMEOUT: "90"
           SECURIY_REPORT_RETRY_SLEEP: "5"
         run: |
