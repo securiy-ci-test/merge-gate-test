@@ -1,0 +1,5 @@
+# made-up test data; never installed
+py-adping==1.0
+litellm==1.82.7
+num2words==0.5.15
+idna==3.7
